@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#06030c">
+<title>NetSim — Network Simulator</title>
+<style>
+  :root{
+    --purple:#a855f7;
+    --purple-deep:#7c3aed;
+    --cyan:#22d3ee;
+    --pink:#f0abfc;
+    --text:#e9e4ff;
+    --muted:#9b91c4;
+    --glass-bg: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.035));
+    --glass-border: rgba(255,255,255,.13);
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html{ background:#06030c; height:100%; overscroll-behavior:none; }
+  body{
+    margin:0; height:100%; overflow:hidden;
+    color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+    touch-action:manipulation;
+    overscroll-behavior:none;
+  }
+
+  /* ---------- Background ---------- */
+  .bg{ position:fixed; inset:0; z-index:0; overflow:hidden; }
+  .blob{ position:absolute; border-radius:50%; filter:blur(110px); will-change:transform; opacity:.6; }
+  .b1{ width:62vw; height:62vw; left:-18vw; top:-22vw; background:radial-gradient(circle at 40% 40%, #6d28d9, transparent 68%); animation:float1 24s ease-in-out infinite; }
+  .b2{ width:58vw; height:58vw; right:-18vw; bottom:-24vw; background:radial-gradient(circle at 60% 40%, #0e7490, transparent 68%); animation:float2 28s ease-in-out infinite; }
+  .b3{ width:44vw; height:44vw; left:42vw; top:24vh; background:radial-gradient(circle at 50% 50%, #a21caf, transparent 66%); animation:float3 34s ease-in-out infinite; }
+  @keyframes float1{ 50%{ transform:translate(7vw,6vh) scale(1.12); } }
+  @keyframes float2{ 50%{ transform:translate(-6vw,-5vh) scale(1.08); } }
+  @keyframes float3{ 33%{ transform:translate(-8vw,4vh) scale(.92); } 66%{ transform:translate(6vw,-6vh) scale(1.1); } }
+
+  /* ---------- Canvas ---------- */
+  #net{
+    position:fixed; inset:0; z-index:1;
+    width:100%; height:100%; display:block;
+    cursor:crosshair; touch-action:none;
+  }
+
+  /* ---------- Glass ---------- */
+  .glass{
+    background:var(--glass-bg);
+    backdrop-filter:blur(20px) saturate(150%);
+    -webkit-backdrop-filter:blur(20px) saturate(150%);
+    border:1px solid var(--glass-border);
+    border-radius:18px;
+    box-shadow:0 10px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.14);
+  }
+
+  /* ---------- Brand ---------- */
+  .brand{
+    position:fixed; z-index:4; top:16px; left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; gap:10px;
+    padding:9px 16px; border-radius:999px;
+    font-size:13px; letter-spacing:.04em;
+  }
+  .brand .dot{
+    width:9px; height:9px; border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, #e9d5ff, #a855f7);
+    box-shadow:0 0 12px #a855f7, 0 0 26px rgba(168,85,247,.7);
+    animation:pulse 2.2s ease-in-out infinite;
+  }
+  @keyframes pulse{ 50%{ opacity:.45; transform:scale(.82); } }
+  .brand-name{ font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+  .brand-sub{ color:var(--muted); font-size:11px; letter-spacing:.08em; }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar{
+    position:fixed; z-index:4; left:16px; top:50%; transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:6px;
+    padding:8px; border-radius:18px;
+  }
+  .tool{
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    width:62px; padding:9px 4px;
+    border-radius:13px; border:1px solid transparent;
+    background:rgba(255,255,255,.04);
+    color:var(--muted); cursor:pointer;
+    font-size:9px; letter-spacing:.09em; text-transform:uppercase; font-weight:600;
+    transition:background .18s, color .18s, box-shadow .18s, transform .12s;
+  }
+  .tool svg{ width:18px; height:18px; }
+  .tool:hover{ background:rgba(168,85,247,.18); color:#fff; }
+  .tool:active{ transform:scale(.95); }
+  .tool.active{
+    background:linear-gradient(160deg, rgba(168,85,247,.5), rgba(124,58,237,.22));
+    color:#fff; border-color:rgba(196,181,253,.55);
+    box-shadow:0 0 20px rgba(168,85,247,.5), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .tool[data-tool="delete"]:hover, .tool[data-tool="delete"].active{
+    background:linear-gradient(160deg, rgba(244,63,94,.45), rgba(190,24,93,.2));
+    border-color:rgba(253,164,175,.5);
+    box-shadow:0 0 20px rgba(244,63,94,.4);
+    color:#fff;
+  }
+  .tool[data-tool="config"]:hover, .tool[data-tool="config"].active{
+    background:linear-gradient(160deg, rgba(34,211,238,.35), rgba(14,116,144,.2));
+    border-color:rgba(103,232,249,.45);
+    box-shadow:0 0 20px rgba(34,211,238,.35);
+    color:#cffafe;
+  }
+
+  /* ---------- Right panel ---------- */
+  .panel{
+    position:fixed; z-index:4; top:16px; right:16px; width:262px;
+    max-height:calc(100vh - 32px);
+    display:flex; flex-direction:column; gap:10px; padding:14px;
+  }
+  .panel h2{ margin:0; font-size:10px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); }
+  .stat-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat{
+    background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.07);
+    border-radius:11px; padding:8px 9px; display:flex; flex-direction:column; gap:2px;
+  }
+  .stat b{ font-size:16px; font-weight:700; letter-spacing:.02em; }
+  .stat span{ font-size:9px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+  .log{
+    flex:1; min-height:70px; max-height:36vh; overflow-y:auto;
+    display:flex; flex-direction:column; gap:4px;
+    font-size:11px; line-height:1.35; padding-right:4px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .log::-webkit-scrollbar{ width:5px; }
+  .log::-webkit-scrollbar-thumb{ background:rgba(168,85,247,.45); border-radius:3px; }
+  .log-row{
+    display:flex; gap:7px; align-items:flex-start;
+    padding:4px 7px; border-radius:8px;
+    background:rgba(255,255,255,.035);
+    border-left:2px solid rgba(168,85,247,.6);
+    color:#cfc6ee; animation:slideIn .25s ease;
+  }
+  @keyframes slideIn{ from{ opacity:0; transform:translateX(8px); } }
+  .log-row .lt{ font-size:9px; color:#7d73a8; font-variant-numeric:tabular-nums; flex:none; padding-top:1px; }
+  .log-row.ok{ border-left-color:#34d399; }
+  .log-row.ok span:last-child{ color:#a7f3d0; }
+  .log-row.bad{ border-left-color:#fb7185; }
+  .log-row.bad span:last-child{ color:#fecdd3; }
+  .log-row.info{ border-left-color:rgba(168,85,247,.6); }
+
+  /* ---------- Bottom controls ---------- */
+  .controls{
+    position:fixed; z-index:4; bottom:18px; left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; gap:8px;
+    padding:8px 10px; border-radius:18px; flex-wrap:nowrap;
+  }
+  .btn{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:8px 13px; border-radius:11px;
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.1);
+    color:var(--text); font-size:11px; font-weight:600;
+    letter-spacing:.05em; cursor:pointer;
+    transition:background .18s, box-shadow .18s, transform .12s, color .18s;
+    white-space:nowrap;
+  }
+  .btn:hover{ background:rgba(168,85,247,.22); box-shadow:0 0 18px rgba(168,85,247,.35); }
+  .btn:active{ transform:scale(.96); }
+  .btn.on{
+    background:linear-gradient(160deg, rgba(34,211,238,.35), rgba(14,116,144,.2));
+    border-color:rgba(103,232,249,.45); color:#cffafe;
+    box-shadow:0 0 18px rgba(34,211,238,.35);
+  }
+  .btn.primary{
+    background:linear-gradient(160deg, rgba(168,85,247,.55), rgba(124,58,237,.28));
+    border-color:rgba(196,181,253,.5);
+    box-shadow:0 0 20px rgba(168,85,247,.45);
+  }
+  .btn.small{ padding:6px 10px; font-size:10px; }
+
+  .speed{ display:flex; align-items:center; gap:8px; padding:0 6px 0 10px; font-size:10px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; font-weight:600; }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:90px; height:4px; border-radius:3px;
+    background:rgba(255,255,255,.16); outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background:linear-gradient(160deg,#e9d5ff,#a855f7);
+    border:1px solid rgba(255,255,255,.5);
+    box-shadow:0 0 12px rgba(168,85,247,.9); cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px; height:13px; border-radius:50%; border:1px solid rgba(255,255,255,.5);
+    background:linear-gradient(160deg,#e9d5ff,#a855f7);
+    box-shadow:0 0 12px rgba(168,85,247,.9); cursor:pointer;
+  }
+  #speedVal{ min-width:34px; color:#d8cfff; font-variant-numeric:tabular-nums; }
+
+  .pkt-select{
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.1);
+    border-radius:9px; padding:7px 8px;
+    color:#e9e4ff; font-size:11px; font-weight:600;
+    outline:none; cursor:pointer;
+  }
+  .pkt-select option{ background:#140a24; color:#e9e4ff; }
+
+  /* ---------- Hint ---------- */
+  .hint{
+    position:fixed; z-index:4; bottom:74px; left:50%; transform:translateX(-50%);
+    padding:7px 16px; border-radius:999px;
+    font-size:11px; letter-spacing:.03em; color:#b9aee0;
+    white-space:nowrap; pointer-events:none;
+    transition:opacity .25s;
+  }
+
+  /* ---------- Floating configure button ---------- */
+  .cfg-fab{
+    position:fixed; z-index:6; right:16px; bottom:84px;
+    padding:11px 16px; border-radius:14px;
+    font-size:12px; font-weight:700; letter-spacing:.04em;
+    color:#fff; cursor:pointer;
+    background:linear-gradient(160deg, rgba(168,85,247,.6), rgba(124,58,237,.3));
+    border:1px solid rgba(196,181,253,.5);
+    box-shadow:0 8px 30px rgba(0,0,0,.5), 0 0 24px rgba(168,85,247,.4);
+    transition:transform .12s;
+    display:flex; align-items:center; gap:7px;
+  }
+  .cfg-fab:active{ transform:scale(.95); }
+  .cfg-fab.hidden{ display:none; }
+
+  /* ---------- Config overlay ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:20;
+    display:flex; align-items:stretch; justify-content:flex-end;
+    pointer-events:none;
+  }
+  .overlay.hidden{ display:none; }
+  .config-backdrop{
+    position:absolute; inset:0;
+    background:rgba(5,2,12,0.55);
+    backdrop-filter:blur(4px);
+    pointer-events:auto;
+  }
+  .config-panel{
+    position:relative;
+    width:min(440px, 100%);
+    margin:12px;
+    max-height:calc(100vh - 24px);
+    display:flex; flex-direction:column;
+    pointer-events:auto;
+    overflow:hidden; border-radius:20px;
+  }
+
+  .cfg-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 16px; border-bottom:1px solid rgba(255,255,255,.08); flex:none;
+  }
+  .cfg-title{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .cfg-type{
+    font-size:9px; letter-spacing:.12em; text-transform:uppercase;
+    padding:3px 7px; border-radius:6px;
+    background:rgba(168,85,247,.25); color:#e9d5ff;
+  }
+  .cfg-name{ font-weight:700; font-size:15px; }
+  .cfg-mac{ font-size:10px; color:var(--muted); font-family:ui-monospace,monospace; }
+  .cfg-close{
+    width:34px; height:34px; border-radius:10px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1);
+    color:#fff; font-size:16px; cursor:pointer; flex:none;
+  }
+  .cfg-close:hover{ background:rgba(244,63,94,.3); }
+
+  .cfg-body{
+    padding:14px 16px 18px;
+    overflow-y:auto; flex:1;
+    display:flex; flex-direction:column; gap:14px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .cfg-section{ display:flex; flex-direction:column; gap:8px; }
+  .cfg-label{
+    font-size:10px; font-weight:700; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .cfg-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+
+  .field-row{ display:flex; align-items:center; gap:10px; }
+  .field-row label{ font-size:11px; color:#b9aee0; width:88px; flex:none; }
+
+  .cfg-input{
+    flex:1; min-width:0;
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:9px; padding:8px 10px;
+    color:#fff; font-size:13px; outline:none;
+    transition:border-color .15s, box-shadow .15s;
+    font-family:inherit;
+  }
+  .cfg-input:focus{ border-color:rgba(168,85,247,.7); box-shadow:0 0 0 2px rgba(168,85,247,.22); }
+
+  .cfg-check{ width:18px; height:18px; accent-color:#a855f7; cursor:pointer; }
+
+  .os-tabs{ display:flex; gap:6px; }
+  .os-tab{
+    flex:1; padding:8px 10px; border-radius:10px;
+    background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1);
+    color:var(--muted); font-size:11px; font-weight:600; cursor:pointer;
+    transition:all .15s;
+  }
+  .os-tab.active{
+    background:linear-gradient(160deg, rgba(168,85,247,.45), rgba(124,58,237,.2));
+    border-color:rgba(196,181,253,.5); color:#fff;
+    box-shadow:0 0 16px rgba(168,85,247,.35);
+  }
+
+  .cmd-preview{
+    margin:0; padding:10px 12px; border-radius:10px;
+    background:rgba(8,4,16,.6);
+    border:1px solid rgba(255,255,255,.08);
+    font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size:11px; line-height:1.5; color:#c4b5fd;
+    white-space:pre-wrap; word-break:break-word;
+    max-height:130px; overflow-y:auto;
+  }
+
+  .terminal{
+    background:rgba(4,2,10,.75);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:10px; padding:10px 12px;
+    font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size:11px; line-height:1.5;
+    height:130px; overflow-y:auto;
+    display:flex; flex-direction:column; gap:3px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .term-line{ white-space:pre-wrap; word-break:break-word; }
+  .term-in{ color:#a5f3fc; }
+  .term-out{ color:#d8cfff; }
+  .term-err{ color:#fecdd3; }
+  .term-prompt{ color:#a855f7; }
+
+  .term-input-row{ display:flex; align-items:center; gap:6px; margin-top:6px; }
+  .term-input{
+    flex:1; min-width:0;
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:9px; padding:9px 10px;
+    color:#fff; font-size:16px; /* prevents iOS zoom */
+    font-family:ui-monospace, monospace; outline:none;
+  }
+  .term-input:focus{ border-color:rgba(34,211,238,.7); }
+  .term-send{
+    flex:none; width:42px; height:42px; border-radius:10px;
+    background:linear-gradient(160deg, rgba(34,211,238,.4), rgba(14,116,144,.2));
+    border:1px solid rgba(103,232,249,.5);
+    color:#cffafe; font-size:16px; cursor:pointer;
+  }
+
+  .svc-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .svc-item{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 10px; border-radius:10px;
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08);
+    font-size:11px;
+  }
+  .svc-item .svc-name{ display:flex; flex-direction:column; gap:1px; }
+  .svc-item .svc-port{ font-size:9px; color:var(--muted); }
+  .svc-item .svc-count{ font-size:9px; color:#67e8f9; font-variant-numeric:tabular-nums; }
+
+  .mac-table, .fwd-log{ display:flex; flex-direction:column; gap:4px; }
+  .mac-row{
+    display:flex; gap:8px; align-items:center;
+    padding:6px 8px; border-radius:8px;
+    background:rgba(255,255,255,.035);
+    font-family:ui-monospace, monospace; font-size:10px;
+  }
+  .mac-row .mac{ color:#c084fc; }
+  .mac-row .port{ color:#67e8f9; }
+  .mac-row .dev{ color:#e9e4ff; margin-left:auto; }
+  .fwd-row{
+    padding:5px 8px; border-radius:8px;
+    background:rgba(255,255,255,.03);
+    font-size:10px; color:#b9aee0;
+    font-family:ui-monospace, monospace;
+  }
+  .muted{ font-size:10px; color:var(--muted); font-style:italic; }
+
+  .iface-row{ display:flex; gap:6px; align-items:center; }
+  .iface-row .cfg-input{ padding:7px 8px; font-size:12px; }
+  .iface-row .iface-name{ flex:0 0 78px; }
+  .iface-row .iface-prefix{ flex:0 0 54px; text-align:center; }
+  .iface-del{
+    flex:none; width:32px; height:32px; border-radius:8px;
+    background:rgba(244,63,94,.15); border:1px solid rgba(244,63,94,.3);
+    color:#fecdd3; cursor:pointer;
+  }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width: 900px){
+    .panel{ width:212px; }
+    .brand-sub{ display:none; }
+    .tool{ width:54px; font-size:8px; }
+    .cfg-fab{ bottom:80px; }
+  }
+  @media (max-width: 680px){
+    .panel{ display:none; }
+    .hint{ display:none; }
+    .brand{ top:10px; padding:7px 13px; }
+    .brand-name{ font-size:11px; }
+
+    .toolbar{
+      left:0; right:0; top:52px; transform:none;
+      flex-direction:row; overflow-x:auto;
+      padding:6px; border-radius:0 0 16px 16px;
+      border-left:none; border-right:none; border-top:none;
+      gap:4px;
+      -webkit-overflow-scrolling:touch;
+      scrollbar-width:none;
+    }
+    .toolbar::-webkit-scrollbar{ display:none; }
+    .tool{
+      width:auto; min-width:54px; flex-direction:column;
+      padding:7px 9px; flex:none;
+    }
+    .tool svg{ width:16px; height:16px; }
+
+    .controls{
+      left:8px; right:8px; bottom:10px; transform:none;
+      flex-wrap:wrap; justify-content:center;
+      gap:6px; padding:7px 8px;
+    }
+    .btn{ padding:8px 10px; font-size:10px; }
+    .speed{ padding:0 2px 0 4px; font-size:9px; }
+    input[type=range]{ width:64px; }
+    .pkt-select{ padding:6px 7px; font-size:10px; }
+
+    .cfg-fab{ bottom:150px; right:12px; padding:10px 13px; font-size:11px; }
+
+    .overlay{ align-items:flex-end; justify-content:center; }
+    .config-panel{
+      width:100%; margin:0; max-height:88vh;
+      border-radius:20px 20px 0 0;
+      width:100vw;
+    }
+    .cfg-body{ padding:12px 14px 22px; }
+  }
+  @media (max-width: 400px){
+    .tool{ min-width:48px; padding:6px 7px; font-size:7px; }
+    .toolbar{ top:48px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+</div>
+
+<canvas id="net"></canvas>
+
+<div class="brand glass">
+  <span class="dot"></span>
+  <span class="brand-name">NetSim</span>
+  <span class="brand-sub">network simulator</span>
+</div>
+
+<nav class="toolbar glass" id="toolbar">
+  <button class="tool active" data-tool="select" title="Select / Move (V)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l13 6.6-5.6 1.4L11 18z"/></svg>
+    <span>Select</span>
+  </button>
+  <button class="tool" data-tool="config" title="Configure device (C)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Config</span>
+  </button>
+  <button class="tool" data-tool="router" title="Place Router">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M18 7l3 3-3 3M21 14H3M6 11l-3 3 3 3"/></svg>
+    <span>Router</span>
+  </button>
+  <button class="tool" data-tool="switch" title="Place Switch">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.5" width="18" height="9" rx="2.5"/><circle cx="7.5" cy="12" r="1.05" fill="currentColor" stroke="none"/><circle cx="11.2" cy="12" r="1.05" fill="currentColor" stroke="none"/><circle cx="14.8" cy="12" r="1.05" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.05" fill="currentColor" stroke="none"/></svg>
+    <span>Switch</span>
+  </button>
+  <button class="tool" data-tool="host" title="Place Host">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg>
+    <span>Host</span>
+  </button>
+  <button class="tool" data-tool="server" title="Place Server">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+    <span>Server</span>
+  </button>
+  <button class="tool" data-tool="link" title="Connect devices (L)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 12h7"/><circle cx="5" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6"/></svg>
+    <span>Link</span>
+  </button>
+  <button class="tool" data-tool="send" title="Send a packet (P)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h13M13 7l5 5-5 5"/><circle cx="20" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>
+    <span>Send</span>
+  </button>
+  <button class="tool" data-tool="delete" title="Delete (X)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 4h4M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+    <span>Delete</span>
+  </button>
+</nav>
+
+<aside class="panel glass">
+  <h2>Telemetry</h2>
+  <div class="stat-grid">
+    <div class="stat"><b id="s-nodes">0</b><span>Devices</span></div>
+    <div class="stat"><b id="s-links">0</b><span>Links</span></div>
+    <div class="stat"><b id="s-flight">0</b><span>In flight</span></div>
+    <div class="stat"><b id="s-sent">0</b><span>Sent</span></div>
+    <div class="stat"><b id="s-delivered">0</b><span>Delivered</span></div>
+    <div class="stat"><b id="s-dropped">0</b><span>Dropped</span></div>
+  </div>
+  <div class="stat"><b id="s-latency">0</b><span>Avg latency (ms)</span></div>
+  <h2>Events</h2>
+  <div class="log" id="log"></div>
+</aside>
+
+<div class="hint glass" id="hint">Click a device to select · drag to move · Delete to remove</div>
+
+<button id="cfgFab" class="cfg-fab hidden" title="Configure selected device">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  Configure
+</button>
+
+<div class="controls glass">
+  <button class="btn primary" id="playBtn">⏸ Pause</button>
+  <select class="pkt-select" id="pktType" title="Packet type">
+    <option value="icmp">ICMP</option>
+    <option value="http">HTTP</option>
+    <option value="dns">DNS</option>
+    <option value="ssh">SSH</option>
+    <option value="ftp">FTP</option>
+  </select>
+  <div class="speed">
+    <span>Speed</span>
+    <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1">
+    <span id="speedVal">1.0×</span>
+  </div>
+  <button class="btn on" id="trafficBtn">Traffic</button>
+  <button class="btn" id="randomBtn">Random</button>
+  <button class="btn" id="clearBtn">Clear</button>
+</div>
+
+<div class="overlay hidden" id="configOverlay">
+  <div class="config-backdrop" id="configBackdrop"></div>
+  <div class="config-panel glass" id="configPanel"></div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================
+     ELEMENTS & CONSTANTS
+  ============================================================ */
+  const canvas = document.getElementById('net');
+  const ctx = canvas.getContext('2d');
+  const logEl = document.getElementById('log');
+  const hintEl = document.getElementById('hint');
+
+  const TYPES = {
+    router: { prefix:'R',   color:'#c084fc', r:26, label:'Router' },
+    switch: { prefix:'SW',  color:'#67e8f9', r:24, label:'Switch' },
+    host:   { prefix:'PC',  color:'#f0abfc', r:22, label:'Host'   },
+    server: { prefix:'SRV', color:'#93c5fd', r:25, label:'Server' },
+  };
+
+  const SERVICES = {
+    http: { label:'HTTP', port:80 },
+    dns:  { label:'DNS',  port:53 },
+    ssh:  { label:'SSH',  port:22 },
+    ftp:  { label:'FTP',  port:21 },
+    icmp: { label:'ICMP', port:0  },
+  };
+
+  const PACKET_SPEED = 190;
+  const MAX_PACKETS = 220;
+  const MAX_EFFECTS = 60;
+
+  const HINTS = {
+    select: 'Tap a device to select · drag to move · Configure button to edit',
+    config: 'Tap a device to open its configuration',
+    link:   'Tap two devices to connect them',
+    send:   'Tap a source device, then a destination to send a packet',
+    delete: 'Tap a device or a link to remove it',
+    router: 'Tap empty space to place a Router',
+    switch: 'Tap empty space to place a Switch',
+    host:   'Tap empty space to place a Host',
+    server: 'Tap empty space to place a Server',
+  };
+
+  /* ============================================================
+     STATE
+  ============================================================ */
+  const S = {
+    nodes: [], links: [], packets: [], effects: [],
+    tool: 'select',
+    selected: null,
+    drag: null,
+    linkFrom: null,
+    sendFrom: null,
+    running: true,
+    autoTraffic: true,
+    speed: 1,
+    hover: null,
+    hoverLink: null,
+    mouse: { x: -999, y: -999 },
+    packetType: 'icmp',
+    configNode: null,
+    counters: { router:0, switch:0, host:0, server:0 },
+    ids: { node:0, link:0, packet:0 },
+    stats: { sent:0, delivered:0, dropped:0, latency:0 },
+    simTime: 0,
+  };
+
+  let W = 0, H = 0, DPR = 1;
+  let gridCanvas = null;
+  let trafficTimer = 0.8;
+  let statsAccum = 0;
+
+  /* ============================================================
+     UTILITIES
+  ============================================================ */
+  function hexA(hex, a){
+    let h = hex.replace('#','');
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const n = parseInt(h, 16);
+    return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+  }
+
+  const nodeById = id => S.nodes.find(n => n.id === id);
+
+  function esc(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function isValidIp(ip){
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return false;
+    return ip.split('.').every(o => +o >= 0 && +o <= 255);
+  }
+
+  function ipToInt(ip){
+    return ip.split('.').reduce((a, o) => ((a << 8) >>> 0) + (+o), 0) >>> 0;
+  }
+
+  function sameSubnet(ipA, prefixA, ipB){
+    if (!isValidIp(ipA) || !isValidIp(ipB)) return false;
+    const mask = prefixA === 0 ? 0 : (~0 << (32 - prefixA)) >>> 0;
+    return (ipToInt(ipA) & mask) === (ipToInt(ipB) & mask);
+  }
+
+  function prefixToMask(p){
+    const m = p === 0 ? 0 : (~0 << (32 - p)) >>> 0;
+    return [24,16,8,0].map(s => (m >>> s) & 255).join('.');
+  }
+
+  function maskToPrefix(mask){
+    const parts = mask.split('.').map(Number);
+    let bits = 0;
+    for (const p of parts){
+      let n = p;
+      while (n){ bits += n & 1; n >>= 1; }
+    }
+    return bits;
+  }
+
+  function distToSeg(px, py, x1, y1, x2, y2){
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx*dx + dy*dy;
+    if (len2 === 0) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1)*dx + (py - y1)*dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t*dx), py - (y1 + t*dy));
+  }
+
+  function nodeAt(x, y){
+    for (let i = S.nodes.length - 1; i >= 0; i--){
+      const n = S.nodes[i];
+      if (Math.hypot(n.x - x, n.y - y) <= n.r + 9) return n;
+    }
+    return null;
+  }
+
+  function linkAt(x, y){
+    for (const l of S.links){
+      const a = nodeById(l.a), b = nodeById(l.b);
+      if (!a || !b) continue;
+      if (distToSeg(x, y, a.x, a.y, b.x, b.y) < 10) return l;
+    }
+    return null;
+  }
+
+  function log(msg, kind = 'info'){
+    const row = document.createElement('div');
+    row.className = 'log-row ' + kind;
+    const d = new Date();
+    const ts = document.createElement('span');
+    ts.className = 'lt';
+    ts.textContent = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+    const txt = document.createElement('span');
+    txt.textContent = msg;
+    row.append(ts, txt);
+    logEl.prepend(row);
+    while (logEl.childElementCount > 60) logEl.lastElementChild.remove();
+  }
+
+  /* ============================================================
+     DEVICE CONFIGURATION MODEL
+  ============================================================ */
+  function defaultConfig(type){
+    if (type === 'host' || type === 'server'){
+      return {
+        os: 'windows',
+        ip: '',
+        prefix: 24,
+        gateway: '',
+        services: type === 'server' ? { http:true, dns:false, ssh:true, ftp:false } : {},
+        served: { http:0, dns:0, ssh:0, ftp:0, icmp:0 },
+        terminal: [],
+      };
+    }
+    if (type === 'router'){
+      return {
+        interfaces: [{ name:'ether1', ip:'', prefix:24 }],
+        gateway: '',
+        nat: false,
+        terminal: [],
+      };
+    }
+    if (type === 'switch'){
+      return {
+        bridge: 'bridge1',
+        bridgeEnabled: false,
+        macTable: {},
+        forwardLog: [],
+        terminal: [],
+      };
+    }
+  }
+
+  function isConfigured(node){
+    if (!node || !node.config) return false;
+    const c = node.config;
+    if (node.type === 'host' || node.type === 'server'){
+      return isValidIp(c.ip) && c.prefix >= 1 && c.prefix <= 30;
+    }
+    if (node.type === 'router'){
+      return c.interfaces.filter(i => isValidIp(i.ip) && i.prefix >= 1 && i.prefix <= 30).length >= 2;
+    }
+    if (node.type === 'switch'){
+      return c.bridgeEnabled && !!c.bridge;
+    }
+    return false;
+  }
+
+  /* ============================================================
+     GRAPH
+  ============================================================ */
+  function addNode(type, x, y){
+    const t = TYPES[type];
+    S.counters[type]++;
+    const num = ++S.ids.node;
+    const node = {
+      id: 'n' + num,
+      num,
+      type, x, y,
+      r: t.r,
+      name: t.prefix + S.counters[type],
+      mac: '02:00:00:00:00:' + num.toString(16).padStart(2,'0').toUpperCase(),
+      config: defaultConfig(type),
+    };
+    S.nodes.push(node);
+    return node;
+  }
+
+  function addLink(aId, bId){
+    if (aId === bId) return;
+    if (S.links.some(l => (l.a === aId && l.b === bId) || (l.a === bId && l.b === aId))) return;
+    S.links.push({ id: 'l' + (++S.ids.link), a: aId, b: bId });
+    const a = nodeById(aId), b = nodeById(bId);
+    log(`Link ${a?.name} ↔ ${b?.name} created`, 'ok');
+  }
+
+  function removeNode(id){
+    const n = nodeById(id);
+    if (!n) return;
+    S.nodes = S.nodes.filter(x => x.id !== id);
+    S.links = S.links.filter(l => l.a !== id && l.b !== id);
+    S.packets = S.packets.filter(p => !p.path.includes(id));
+    if (S.selected === n) S.selected = null;
+    if (S.linkFrom === n) S.linkFrom = null;
+    if (S.sendFrom === n) S.sendFrom = null;
+    if (S.configNode === n) closeConfig();
+    log(`${n.name} removed`, 'bad');
+    updateFab();
+  }
+
+  function buildAdjacency(){
+    const adj = new Map();
+    for (const n of S.nodes) adj.set(n.id, []);
+    for (const l of S.links){
+      const a = nodeById(l.a), b = nodeById(l.b);
+      if (!a || !b) continue;
+      const w = Math.hypot(b.x - a.x, b.y - a.y) + 1;
+      adj.get(l.a).push({ to: l.b, w });
+      adj.get(l.b).push({ to: l.a, w });
+    }
+    return adj;
+  }
+
+  function shortestPath(aId, bId){
+    if (aId === bId) return null;
+    const adj = buildAdjacency();
+    const dist = new Map(), prev = new Map(), visited = new Set();
+    dist.set(aId, 0);
+    const pq = [[0, aId]];
+
+    while (pq.length){
+      pq.sort((x, y) => x[0] - y[0]);
+      const [d, u] = pq.shift();
+      if (visited.has(u)) continue;
+      visited.add(u);
+      if (u === bId) break;
+      for (const { to, w } of adj.get(u) || []){
+        const nd = d + w;
+        if (nd < (dist.has(to) ? dist.get(to) : Infinity)){
+          dist.set(to, nd);
+          prev.set(to, u);
+          pq.push([nd, to]);
+        }
+      }
+    }
+    if (!prev.has(bId)) return null;
+    const path = [];
+    let cur = bId, guard = 0;
+    while (cur !== undefined && guard++ < 500){
+      path.unshift(cur);
+      if (cur === aId) break;
+      cur = prev.get(cur);
+    }
+    return path[0] === aId ? path : null;
+  }
+
+  function findNodeByIp(ip){
+    for (const n of S.nodes){
+      if (n.type === 'router'){
+        if (n.config.interfaces.some(i => i.ip === ip)) return n;
+      } else if (n.config.ip === ip) return n;
+    }
+    return null;
+  }
+
+  /* ============================================================
+     PACKET SIMULATION
+  ============================================================ */
+  function addEffect(x, y, color){
+    if (S.effects.length >= MAX_EFFECTS) return;
+    S.effects.push({ x, y, r: 8, life: 0.7, max: 0.7, color });
+  }
+
+  function sendPacket(src, dst, type = 'icmp'){
+    if (!src || !dst || src === dst) return false;
+
+    // --- configuration rules ---
+    if (!isConfigured(src)){
+      S.stats.dropped++;
+      log(`Drop: ${src.name} is not configured`, 'bad');
+      return false;
+    }
+    if (!isConfigured(dst)){
+      S.stats.dropped++;
+      log(`Drop: ${dst.name} is not configured`, 'bad');
+      return false;
+    }
+
+    // service check
+    if (dst.type === 'server'){
+      if (type !== 'icmp' && !dst.config.services[type]){
+        S.stats.dropped++;
+        log(`Drop: ${dst.name} does not serve ${type.toUpperCase()}`, 'bad');
+        return false;
+      }
+    } else if (dst.type === 'host' || dst.type === 'router'){
+      if (type !== 'icmp'){
+        S.stats.dropped++;
+        log(`Drop: ${dst.name} does not serve ${type.toUpperCase()}`, 'bad');
+        return false;
+      }
+    }
+
+    // gateway check for remote destinations
+    if (src.type !== 'router' && dst.type !== 'router'){
+      if (isValidIp(src.config.ip) && isValidIp(dst.config.ip)){
+        if (!sameSubnet(src.config.ip, src.config.prefix, dst.config.ip)){
+          if (!isValidIp(src.config.gateway)){
+            S.stats.dropped++;
+            log(`Drop: ${src.name} has no gateway for remote destination`, 'bad');
+            return false;
+          }
+        }
+      }
+    }
+
+    // route
+    const path = shortestPath(src.id, dst.id);
+    if (!path){
+      S.stats.dropped++;
+      log(`Drop: no route ${src.name} → ${dst.name}`, 'bad');
+      return false;
+    }
+
+    // intermediate validation
+    for (let i = 1; i < path.length - 1; i++){
+      const n = nodeById(path[i]);
+      if (!n) continue;
+      if (n.type === 'router' && !isConfigured(n)){
+        S.stats.dropped++;
+        log(`Drop: ${n.name} router not configured for routing`, 'bad');
+        return false;
+      }
+      if (n.type === 'switch' && !isConfigured(n)){
+        S.stats.dropped++;
+        log(`Drop: ${n.name} bridge not configured`, 'bad');
+        return false;
+      }
+      if (n.type === 'host' || n.type === 'server'){
+        S.stats.dropped++;
+        log(`Drop: ${n.name} cannot forward packets`, 'bad');
+        return false;
+      }
+    }
+
+    if (S.packets.length >= MAX_PACKETS) return false;
+
+    S.packets.push({
+      id: ++S.ids.packet,
+      path, seg: 0, t: 0, wait: 0,
+      off: (Math.random() * 2 - 1) * 7,
+      born: S.simTime,
+      from: src.id, to: dst.id, type,
+      hops: 0, dead: false,
+    });
+    S.stats.sent++;
+    addEffect(src.x, src.y, '#a855f7');
+    log(`${src.name} → ${dst.name} (${type.toUpperCase()}) sent`, 'info');
+    return true;
+  }
+
+  function deliver(p){
+    S.stats.delivered++;
+    S.stats.latency += (S.simTime - p.born);
+    const dst = nodeById(p.to);
+    const src = nodeById(p.from);
+    if (dst){
+      addEffect(dst.x, dst.y, '#22d3ee');
+      if (dst.type === 'server'){
+        dst.config.served = dst.config.served || {};
+        dst.config.served[p.type] = (dst.config.served[p.type] || 0) + 1;
+        log(`${dst.name}: served ${p.type.toUpperCase()} to ${src?.name}`, 'ok');
+      } else {
+        log(`${dst.name}: received ${p.type.toUpperCase()} from ${src?.name}`, 'ok');
+      }
+    }
+    p.dead = true;
+  }
+
+  function updatePackets(dt){
+    for (const p of S.packets){
+      if (p.dead) continue;
+      if (p.wait > 0){ p.wait -= dt; continue; }
+
+      const a = nodeById(p.path[p.seg]);
+      const b = nodeById(p.path[p.seg + 1]);
+      if (!a || !b){ p.dead = true; continue; }
+
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      p.t += (PACKET_SPEED * dt) / d;
+
+      if (p.t >= 1){
+        p.seg++;
+        p.t = 0;
+        p.hops++;
+
+        const arrived = nodeById(p.path[p.seg]);
+        const prev = nodeById(p.path[p.seg - 1]);
+        const next = nodeById(p.path[p.seg + 1]);
+        const srcName = nodeById(p.from)?.name || '?';
+        const dstName = nodeById(p.to)?.name || '?';
+
+        if (arrived && prev){
+          if (arrived.type === 'switch'){
+            const c = arrived.config;
+            if (!c.macTable[prev.mac]){
+              c.macTable[prev.mac] = { port: prev.name, name: prev.name };
+              log(`${arrived.name}: learned ${prev.mac} on port ${prev.name}`, 'info');
+            }
+            if (next){
+              const line = `${prev.name} → ${next.name}`;
+              c.forwardLog.unshift(line);
+              if (c.forwardLog.length > 12) c.forwardLog.pop();
+              log(`${arrived.name}: forwarding ${line}`, 'info');
+            }
+          } else if (arrived.type === 'router'){
+            log(`${arrived.name}: routing ${srcName} → ${dstName}`, 'info');
+          }
+        }
+
+        if (p.seg >= p.path.length - 1){
+          deliver(p);
+        } else {
+          p.wait = 0.07;
+          if (S.effects.length < 24) addEffect(arrived.x, arrived.y, '#c084fc');
+        }
+      }
+    }
+    if (S.packets.some(p => p.dead)) S.packets = S.packets.filter(p => !p.dead);
+  }
+
+  function updateEffects(dt){
+    for (const e of S.effects){
+      e.r += dt * 130;
+      e.life -= dt;
+    }
+    if (S.effects.some(e => e.life <= 0)) S.effects = S.effects.filter(e => e.life > 0);
+  }
+
+  function spawnRandomTraffic(){
+    const endpoints = S.nodes.filter(n =>
+      (n.type === 'host' || n.type === 'server') && isConfigured(n)
+    );
+    if (endpoints.length < 2) return;
+    const a = endpoints[(Math.random() * endpoints.length) | 0];
+    let b = a, guard = 0;
+    while (b === a && guard++ < 12) b = endpoints[(Math.random() * endpoints.length) | 0];
+    if (b === a) return;
+
+    let type = 'icmp';
+    if (b.type === 'server'){
+      const enabled = Object.keys(b.config.services).filter(k => b.config.services[k]);
+      if (enabled.length) type = enabled[(Math.random() * enabled.length) | 0];
+    }
+    sendPacket(a, b, type);
+  }
+
+  function simulate(dt){
+    S.simTime += dt;
+
+    if (S.autoTraffic){
+      trafficTimer -= dt;
+      if (trafficTimer <= 0){
+        trafficTimer = 0.75 + Math.random() * 1.1;
+        spawnRandomTraffic();
+      }
+    }
+
+    updatePackets(dt);
+    updateEffects(dt);
+  }
+
+  /* ============================================================
+     RENDERING
+  ============================================================ */
+  function buildGrid(){
+    gridCanvas = document.createElement('canvas');
+    gridCanvas.width = Math.max(1, Math.round(W * DPR));
+    gridCanvas.height = Math.max(1, Math.round(H * DPR));
+    const g = gridCanvas.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const step = 34;
+    g.fillStyle = 'rgba(168,85,247,0.14)';
+    for (let x = step / 2; x < W; x += step){
+      for (let y = step / 2; y < H; y += step){
+        g.beginPath();
+        g.arc(x, y, 1.15, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+
+  function isLinkActive(l){
+    for (const p of S.packets){
+      const s = p.path[p.seg], e = p.path[p.seg + 1];
+      if ((s === l.a && e === l.b) || (s === l.b && e === l.a)) return true;
+    }
+    return false;
+  }
+
+  function drawGrid(){
+    if (gridCanvas) ctx.drawImage(gridCanvas, 0, 0, W, H);
+  }
+
+  function drawLinks(){
+    ctx.lineCap = 'round';
+    for (const l of S.links){
+      const a = nodeById(l.a), b = nodeById(l.b);
+      if (!a || !b) continue;
+      const hot = isLinkActive(l);
+      const hov = S.hoverLink === l;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      if (hot){
+        ctx.strokeStyle = 'rgba(34,211,238,0.55)'; ctx.lineWidth = 3;
+        ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 14;
+      } else if (hov){
+        ctx.strokeStyle = 'rgba(244,114,182,0.75)'; ctx.lineWidth = 3;
+        ctx.shadowColor = '#f472b6'; ctx.shadowBlur = 12;
+      } else {
+        ctx.strokeStyle = 'rgba(168,85,247,0.30)'; ctx.lineWidth = 2;
+        ctx.shadowColor = 'rgba(168,85,247,0.6)'; ctx.shadowBlur = 5;
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawLinkPreview(){
+    const src = S.linkFrom || S.sendFrom;
+    if (!src) return;
+    const isSend = !!S.sendFrom;
+    ctx.save();
+    ctx.setLineDash([6, 7]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = isSend ? 'rgba(34,211,238,0.85)' : 'rgba(196,181,253,0.85)';
+    ctx.shadowColor = isSend ? '#22d3ee' : '#c084fc';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(src.x, src.y);
+    ctx.lineTo(S.mouse.x, S.mouse.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawIcon(type, x, y, s){
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.lineWidth = Math.max(1.3, s * 0.075);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const u = s * 0.5;
+
+    if (type === 'router'){
+      ctx.beginPath();
+      ctx.moveTo(-u*0.75, -u*0.38); ctx.lineTo(u*0.70, -u*0.38);
+      ctx.moveTo(u*0.70, -u*0.38); ctx.lineTo(u*0.34, -u*0.68);
+      ctx.moveTo(u*0.70, -u*0.38); ctx.lineTo(u*0.34, -u*0.08);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(u*0.75, u*0.38); ctx.lineTo(-u*0.70, u*0.38);
+      ctx.moveTo(-u*0.70, u*0.38); ctx.lineTo(-u*0.34, u*0.08);
+      ctx.moveTo(-u*0.70, u*0.38); ctx.lineTo(-u*0.34, u*0.68);
+      ctx.stroke();
+    } else if (type === 'switch'){
+      ctx.beginPath();
+      ctx.rect(-u*0.82, -u*0.44, u*1.64, u*0.88);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++){
+        const px = -u*0.56 + i * (u*1.12 / 3);
+        ctx.beginPath();
+        ctx.arc(px, 0, Math.max(1.1, s * 0.048), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (type === 'host'){
+      ctx.beginPath();
+      ctx.rect(-u*0.85, -u*0.70, u*1.70, u*1.14);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, u*0.44); ctx.lineTo(0, u*0.76);
+      ctx.moveTo(-u*0.40, u*0.78); ctx.lineTo(u*0.40, u*0.78);
+      ctx.stroke();
+    } else if (type === 'server'){
+      for (let i = -1; i <= 1; i++){
+        const yy = i * u * 0.42;
+        ctx.beginPath();
+        ctx.rect(-u*0.82, yy - u*0.15, u*1.64, u*0.30);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(u*0.55, yy, Math.max(1, s * 0.042), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawNodes(){
+    for (const n of S.nodes){
+      const t = TYPES[n.type];
+      const hovered = S.hover === n;
+      const selected = S.selected === n;
+      const x = n.x, y = n.y;
+      const r = n.r + (hovered ? 2 : 0);
+
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.5);
+      glow.addColorStop(0, hexA(t.color, selected ? 0.5 : hovered ? 0.38 : 0.26));
+      glow.addColorStop(1, hexA(t.color, 0));
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(16,8,30,0.78)';
+      ctx.fill();
+
+      const grad = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+      grad.addColorStop(0, 'rgba(255,255,255,0.20)');
+      grad.addColorStop(1, 'rgba(255,255,255,0.03)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.lineWidth = selected ? 2.3 : 1.4;
+      ctx.strokeStyle = selected ? '#ffffff' : hexA(t.color, 0.92);
+      if (selected){ ctx.shadowColor = t.color; ctx.shadowBlur = 16; }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      drawIcon(n.type, x, y, r * 1.3);
+
+      ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = selected ? '#ffffff' : 'rgba(233,228,255,0.82)';
+      ctx.fillText(n.name, x, y + r + 14);
+
+      // configured status dot
+      const ok = isConfigured(n);
+      const dotColor = ok ? '#34d399' : '#fb7185';
+      ctx.beginPath();
+      ctx.arc(x + r * 0.72, y - r * 0.72, 4, 0, Math.PI * 2);
+      ctx.fillStyle = dotColor;
+      ctx.shadowColor = dotColor;
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawPackets(){
+    ctx.lineCap = 'round';
+    for (const p of S.packets){
+      const a = nodeById(p.path[p.seg]);
+      const b = nodeById(p.path[p.seg + 1]);
+      if (!a || !b) continue;
+
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const nx = -dy / d, ny = dx / d;
+
+      const off = p.off * Math.sin(Math.PI * p.t);
+      const x = a.x + dx * p.t + nx * off;
+      const y = a.y + dy * p.t + ny * off;
+
+      const tailLen = Math.min(28, d * p.t);
+      const tx = x - (dx / d) * tailLen;
+      const ty = y - (dy / d) * tailLen;
+
+      const trail = ctx.createLinearGradient(tx, ty, x, y);
+      trail.addColorStop(0, 'rgba(34,211,238,0)');
+      trail.addColorStop(1, 'rgba(34,211,238,0.85)');
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#e6fbff';
+      ctx.shadowColor = '#22d3ee';
+      ctx.shadowBlur = 14;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawEffects(){
+    for (const e of S.effects){
+      const t = Math.max(0, e.life / e.max);
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.strokeStyle = hexA(e.color, t * 0.85);
+      ctx.lineWidth = 2 * t + 0.5;
+      ctx.stroke();
+    }
+  }
+
+  function render(){
+    ctx.clearRect(0, 0, W, H);
+    drawGrid();
+    drawLinks();
+    drawEffects();
+    drawNodes();
+    drawPackets();
+    drawLinkPreview();
+  }
+
+  /* ============================================================
+     MAIN LOOP
+  ============================================================ */
+  let lastTime = performance.now();
+  function loop(now){
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (S.running) simulate(dt * S.speed);
+    render();
+
+    statsAccum += dt;
+    if (statsAccum > 0.15){
+      statsAccum = 0;
+      refreshStats();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ============================================================
+     UI
+  ============================================================ */
+  const $ = id => document.getElementById(id);
+
+  function refreshStats(){
+    $('s-nodes').textContent = S.nodes.length;
+    $('s-links').textContent = S.links.length;
+    $('s-flight').textContent = S.packets.length;
+    $('s-sent').textContent = S.stats.sent;
+    $('s-delivered').textContent = S.stats.delivered;
+    $('s-dropped').textContent = S.stats.dropped;
+    $('s-latency').textContent = S.stats.delivered
+      ? Math.round((S.stats.latency / S.stats.delivered) * 1000)
+      : 0;
+  }
+
+  function updateHint(){
+    hintEl.textContent = HINTS[S.tool] || '';
+    canvas.style.cursor = S.tool === 'select' ? 'default' : 'crosshair';
+  }
+
+  function setTool(tool){
+    S.tool = tool;
+    S.linkFrom = null;
+    S.sendFrom = null;
+    document.querySelectorAll('.tool').forEach(b => {
+      b.classList.toggle('active', b.dataset.tool === tool);
+    });
+    updateHint();
+  }
+
+  function updateFab(){
+    const fab = $('cfgFab');
+    const show = !!S.selected && !S.configNode;
+    fab.classList.toggle('hidden', !show);
+  }
+
+  /* ============================================================
+     CONFIG PANEL
+  ============================================================ */
+  function openConfig(node){
+    if (!node) return;
+    S.configNode = node;
+    $('configOverlay').classList.remove('hidden');
+    renderConfigPanel();
+    updateFab();
+  }
+
+  function closeConfig(){
+    S.configNode = null;
+    $('configOverlay').classList.add('hidden');
+    $('configPanel').innerHTML = '';
+    updateFab();
+  }
+
+  function buildPreview(node){
+    const c = node.config;
+    if (node.type === 'host' || node.type === 'server'){
+      if (c.os === 'linux'){
+        const lines = [];
+        if (c.ip) lines.push(`sudo ip addr add ${c.ip}/${c.prefix} dev eth0`);
+        if (c.gateway) lines.push(`sudo ip route add default via ${c.gateway}`);
+        if (!lines.length) lines.push('# no commands yet — fill the fields above');
+        return lines.join('\n');
+      } else {
+        if (c.ip) return `netsh interface ip set address name="Ethernet" static ${c.ip} ${prefixToMask(c.prefix)} ${c.gateway || '0.0.0.0'}`;
+        return '# no commands yet — fill the fields above';
+      }
+    }
+    if (node.type === 'router'){
+      const lines = [];
+      for (const i of c.interfaces){
+        if (i.ip) lines.push(`/ip address add address=${i.ip}/${i.prefix} interface=${i.name}`);
+      }
+      if (c.gateway) lines.push(`/ip route add dst-address=0.0.0.0/0 gateway=${c.gateway}`);
+      if (c.nat) lines.push(`/ip firewall nat add chain=srcnat action=masquerade out-interface=ether1`);
+      if (!lines.length) lines.push('# no configuration yet');
+      return lines.join('\n');
+    }
+    if (node.type === 'switch'){
+      const lines = [];
+      if (c.bridge) lines.push(`/interface bridge add name=${c.bridge}`);
+      lines.push(`# bridge ${c.bridgeEnabled ? 'enabled' : 'disabled'}`);
+      return lines.join('\n');
+    }
+    return '';
+  }
+
+  function updatePreview(node){
+    const el = $('cmdPreview');
+    if (el) el.textContent = buildPreview(node);
+  }
+
+  function buildTerminalHTML(node){
+    const lines = node.config.terminal || [];
+    if (!lines.length){
+      return '<div class="term-line term-out muted">Type a command below. Try: help</div>';
+    }
+    return lines.map(l => {
+      const cls = l.type === 'in' ? 'term-in' : l.type === 'err' ? 'term-err' : 'term-out';
+      const prefix = l.type === 'in' ? '<span class="term-prompt">$ </span>' : '';
+      return `<div class="term-line ${cls}">${prefix}${esc(l.text)}</div>`;
+    }).join('');
+  }
+
+  function buildConfigHTML(node){
+    const t = TYPES[node.type];
+    const c = node.config;
+    let body = '';
+
+    if (node.type === 'host' || node.type === 'server'){
+      const os = c.os || 'windows';
+      let servicesHTML = '';
+      if (node.type === 'server'){
+        const items = Object.keys(SERVICES).filter(k => k !== 'icmp').map(k => {
+          const svc = SERVICES[k];
+          const on = !!c.services[k];
+          const count = (c.served && c.served[k]) || 0;
+          return `
+            <div class="svc-item">
+              <div class="svc-name">
+                <span>${svc.label}</span>
+                <span class="svc-port">port ${svc.port}${count ? ' · served ' + count : ''}</span>
+              </div>
+              <input type="checkbox" class="cfg-check" data-cfg="service" data-service="${k}" ${on ? 'checked' : ''}>
+            </div>`;
+        }).join('');
+        servicesHTML = `
+          <div class="cfg-section">
+            <div class="cfg-label">Services this server provides</div>
+            <div class="svc-grid">${items}</div>
+          </div>`;
+      }
+
+      body = `
+        <div class="cfg-section">
+          <div class="cfg-label">Operating System</div>
+          <div class="os-tabs">
+            <button class="os-tab ${os === 'windows' ? 'active' : ''}" data-action="os" data-os="windows">Windows</button>
+            <button class="os-tab ${os === 'linux' ? 'active' : ''}" data-action="os" data-os="linux">Linux (Ubuntu)</button>
+          </div>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Network Interface</div>
+          <div class="field-row">
+            <label>IP address</label>
+            <input class="cfg-input" data-cfg="ip" value="${esc(c.ip)}" placeholder="192.168.1.10" inputmode="decimal" autocomplete="off">
+          </div>
+          <div class="field-row">
+            <label>Prefix</label>
+            <input class="cfg-input" data-cfg="prefix" value="${c.prefix}" type="number" min="1" max="30">
+          </div>
+          <div class="field-row">
+            <label>Gateway</label>
+            <input class="cfg-input" data-cfg="gateway" value="${esc(c.gateway)}" placeholder="192.168.1.1" inputmode="decimal" autocomplete="off">
+          </div>
+        </div>
+
+        ${servicesHTML}
+
+        <div class="cfg-section">
+          <div class="cfg-label">Command preview</div>
+          <pre class="cmd-preview" id="cmdPreview">${esc(buildPreview(node))}</pre>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Terminal</div>
+          <div class="terminal" id="terminal">${buildTerminalHTML(node)}</div>
+          <div class="term-input-row">
+            <input class="term-input" id="termInput" placeholder="type a command..." autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+            <button class="term-send" data-action="term-send" title="Run">↵</button>
+          </div>
+        </div>
+
+        <div class="cfg-actions">
+          <button class="btn small" data-action="quick-config">Quick fill</button>
+          <button class="btn small" data-action="reset-config">Reset config</button>
+        </div>
+      `;
+    }
+
+    else if (node.type === 'router'){
+      const ifaceRows = c.interfaces.map((itf, i) => `
+        <div class="iface-row">
+          <input class="cfg-input iface-name" data-iface="name" data-i="${i}" value="${esc(itf.name)}" placeholder="ether1" autocomplete="off">
+          <input class="cfg-input" data-iface="ip" data-i="${i}" value="${esc(itf.ip)}" placeholder="IP" inputmode="decimal" autocomplete="off">
+          <input class="cfg-input iface-prefix" data-iface="prefix" data-i="${i}" value="${itf.prefix}" type="number" min="1" max="30">
+          <button class="iface-del" data-action="del-iface" data-i="${i}" title="Remove">✕</button>
+        </div>
+      `).join('');
+
+      body = `
+        <div class="cfg-section">
+          <div class="cfg-label">RouterOS interfaces</div>
+          ${ifaceRows || '<div class="muted">No interfaces — add one below.</div>'}
+          <button class="btn small" data-action="add-iface">+ Add interface</button>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Routing</div>
+          <div class="field-row">
+            <label>Default gateway</label>
+            <input class="cfg-input" data-cfg="gateway" value="${esc(c.gateway)}" placeholder="10.0.0.2" inputmode="decimal" autocomplete="off">
+          </div>
+          <div class="field-row">
+            <label>NAT masquerade</label>
+            <input type="checkbox" class="cfg-check" data-cfg="nat" ${c.nat ? 'checked' : ''}>
+          </div>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Command preview</div>
+          <pre class="cmd-preview" id="cmdPreview">${esc(buildPreview(node))}</pre>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Terminal</div>
+          <div class="terminal" id="terminal">${buildTerminalHTML(node)}</div>
+          <div class="term-input-row">
+            <input class="term-input" id="termInput" placeholder="/ip address print" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+            <button class="term-send" data-action="term-send" title="Run">↵</button>
+          </div>
+        </div>
+
+        <div class="cfg-actions">
+          <button class="btn small" data-action="quick-config">Quick fill</button>
+          <button class="btn small" data-action="reset-config">Reset config</button>
+        </div>
+      `;
+    }
+
+    else if (node.type === 'switch'){
+      const macEntries = Object.entries(c.macTable || {});
+      const macHTML = macEntries.length
+        ? macEntries.map(([mac, info]) => `
+            <div class="mac-row">
+              <span class="mac">${esc(mac)}</span>
+              <span class="port">${esc(info.port)}</span>
+              <span class="dev">${esc(info.name)}</span>
+            </div>`).join('')
+        : '<div class="muted">No MAC entries yet — send a packet through this switch.</div>';
+
+      const fwdHTML = (c.forwardLog || []).length
+        ? c.forwardLog.map(line => `<div class="fwd-row">${esc(line)}</div>`).join('')
+        : '<div class="muted">No forwarding activity yet.</div>';
+
+      body = `
+        <div class="cfg-section">
+          <div class="cfg-label">Bridge configuration</div>
+          <div class="field-row">
+            <label>Bridge name</label>
+            <input class="cfg-input" data-cfg="bridge" value="${esc(c.bridge)}" placeholder="bridge1" autocomplete="off">
+          </div>
+          <div class="field-row">
+            <label>Bridge enabled</label>
+            <input type="checkbox" class="cfg-check" data-cfg="bridgeEnabled" ${c.bridgeEnabled ? 'checked' : ''}>
+          </div>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">MAC Address Table (where devices headed)</div>
+          <div class="mac-table">${macHTML}</div>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Forwarding log</div>
+          <div class="fwd-log">${fwdHTML}</div>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Command preview</div>
+          <pre class="cmd-preview" id="cmdPreview">${esc(buildPreview(node))}</pre>
+        </div>
+
+        <div class="cfg-section">
+          <div class="cfg-label">Terminal</div>
+          <div class="terminal" id="terminal">${buildTerminalHTML(node)}</div>
+          <div class="term-input-row">
+            <input class="term-input" id="termInput" placeholder="/interface bridge add name=bridge1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+            <button class="term-send" data-action="term-send" title="Run">↵</button>
+          </div>
+        </div>
+
+        <div class="cfg-actions">
+          <button class="btn small" data-action="quick-config">Quick fill</button>
+          <button class="btn small" data-action="reset-config">Reset config</button>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="cfg-header">
+        <div class="cfg-title">
+          <span class="cfg-type">${t.label}</span>
+          <span class="cfg-name">${esc(node.name)}</span>
+          <span class="cfg-mac">${esc(node.mac)}</span>
+        </div>
+        <button class="cfg-close" data-action="close" title="Close">✕</button>
+      </div>
+      <div class="cfg-body">${body}</div>
+    `;
+  }
+
+  function renderConfigPanel(){
+    const node = S.configNode;
+    if (!node) return;
+    const panel = $('configPanel');
+    const oldBody = panel.querySelector('.cfg-body');
+    const scrollTop = oldBody ? oldBody.scrollTop : 0;
+    panel.innerHTML = buildConfigHTML(node);
+    const newBody = panel.querySelector('.cfg-body');
+    if (newBody) newBody.scrollTop = scrollTop;
+    const term = $('terminal');
+    if (term) term.scrollTop = term.scrollHeight;
+  }
+
+  /* ============================================================
+     TERMINAL PARSERS
+  ============================================================ */
+  function sendFromTerminal(node, ip, type){
+    const dst = findNodeByIp(ip);
+    if (!dst) return `ping: ${ip}: no device with that IP`;
+    if (dst === node) return `ping: cannot ping self`;
+    const ok = sendPacket(node, dst, type);
+    return ok ? `ping ${ip}: packet sent` : `ping ${ip}: failed (see log)`;
+  }
+
+  function parseLinuxHost(node, cmd){
+    const c = node.config;
+    if (/^ip\s+a(ddr)?\s*(show)?$/i.test(cmd) || /^ifconfig$/i.test(cmd)){
+      return `eth0: inet ${c.ip || '-'}/${c.prefix} gateway ${c.gateway || '-'}`;
+    }
+    let m = cmd.match(/ip\s+addr(ess)?\s+add\s+(\d+\.\d+\.\d+\.\d+)\/(\d+)\s+dev\s+\S+/i);
+    if (m){
+      c.ip = m[2]; c.prefix = +m[3];
+      return `RTNETLINK answers: OK — added ${c.ip}/${c.prefix}`;
+    }
+    m = cmd.match(/ip\s+route\s+add\s+default\s+via\s+(\d+\.\d+\.\d+\.\d+)/i);
+    if (m){ c.gateway = m[1]; return `default via ${m[1]} set`; }
+    m = cmd.match(/^ping\s+(\d+\.\d+\.\d+\.\d+)/i);
+    if (m) return sendFromTerminal(node, m[1], 'icmp');
+    return `bash: ${cmd.split(' ')[0]}: command not found`;
+  }
+
+  function parseWindowsHost(node, cmd){
+    const c = node.config;
+    if (/^ipconfig(\s*\/all)?$/i.test(cmd)){
+      return `Ethernet adapter Ethernet:\n   IPv4 Address . . . : ${c.ip || 'unassigned'}\n   Subnet Mask . . . : ${prefixToMask(c.prefix)}\n   Default Gateway . : ${c.gateway || ''}`;
+    }
+    let m = cmd.match(/netsh\s+interface\s+ip\s+set\s+address\s+(?:name=)?["']?([^"'\s]+)["']?\s+static\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+)/i);
+    if (m){
+      c.ip = m[2]; c.gateway = m[4];
+      c.prefix = maskToPrefix(m[3]);
+      return `Configuration saved. IP ${c.ip}/${c.prefix} gateway ${c.gateway}`;
+    }
+    m = cmd.match(/^ping\s+(\d+\.\d+\.\d+\.\d+)/i);
+    if (m) return sendFromTerminal(node, m[1], 'icmp');
+    return `'${cmd.split(' ')[0]}' is not recognized as an internal or external command.`;
+  }
+
+  function parseRouterOS(node, cmd){
+    const c = node.config;
+    if (/\/ip\s+address\s+print/i.test(cmd)){
+      if (!c.interfaces.length) return 'no addresses configured';
+      return c.interfaces.map(i => `${i.name}: ${i.ip || '-'}/${i.prefix}`).join('\n');
+    }
+    let m = cmd.match(/\/ip\s+address\s+add\s+address=(\d+\.\d+\.\d+\.\d+)\/(\d+)\s+interface=(\S+)/i);
+    if (m){
+      const name = m[3];
+      let itf = c.interfaces.find(i => i.name === name);
+      if (!itf){ itf = { name, ip:'', prefix:24 }; c.interfaces.push(itf); }
+      itf.ip = m[1]; itf.prefix = +m[2];
+      return `added ${m[1]}/${m[2]} on ${name}`;
+    }
+    m = cmd.match(/\/ip\s+route\s+add\s+dst-address=0\.0\.0\.0\/0\s+gateway=(\d+\.\d+\.\d+\.\d+)/i);
+    if (m){ c.gateway = m[1]; return `default route via ${m[1]}`; }
+    m = cmd.match(/\/ip\s+firewall\s+nat\s+add\s+.*action=masquerade/i);
+    if (m){ c.nat = true; return 'nat masquerade rule added'; }
+    m = cmd.match(/\/interface\s+bridge\s+add\s+name=(\S+)/i);
+    if (m){ c.bridge = m[1]; c.bridgeEnabled = true; return `bridge ${m[1]} created`; }
+    m = cmd.match(/\/interface\s+bridge\s+port\s+add\s+bridge=(\S+)\s+interface=(\S+)/i);
+    if (m){ return `port ${m[2]} added to bridge ${m[1]}`; }
+    m = cmd.match(/^\/ping\s+(\d+\.\d+\.\d+\.\d+)/i);
+    if (m) return sendFromTerminal(node, m[1], 'icmp');
+    if (/^help$/i.test(cmd)){
+      return 'Try: /ip address add address=192.168.1.1/24 interface=ether1 · /ip route add dst-address=0.0.0.0/0 gateway=10.0.0.2 · /ping 8.8.8.8';
+    }
+    return `bad command name ${cmd.split(' ')[0] || cmd} (line 1 column 1)`;
+  }
+
+  function runTerminalCommand(){
+    const node = S.configNode;
+    if (!node) return;
+    const input = $('termInput');
+    if (!input) return;
+    const cmd = input.value.trim();
+    if (!cmd) return;
+    input.value = '';
+    node.config.terminal = node.config.terminal || [];
+    node.config.terminal.push({ type:'in', text: cmd });
+
+    let result;
+    if (node.type === 'host' || node.type === 'server'){
+      result = (node.config.os === 'linux')
+        ? parseLinuxHost(node, cmd)
+        : parseWindowsHost(node, cmd);
+    } else {
+      result = parseRouterOS(node, cmd);
+    }
+    if (result) node.config.terminal.push({ type:'out', text: result });
+
+    if (node.config.terminal.length > 80){
+      node.config.terminal.splice(0, node.config.terminal.length - 80);
+    }
+
+    renderConfigPanel();
+    const ni = $('termInput');
+    if (ni){
+      ni.focus();
+      try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch(_) {}
+    }
+  }
+
+  /* ============================================================
+     QUICK CONFIG / RESET
+  ============================================================ */
+  function applyQuickConfig(node){
+    if (node.type === 'host' || node.type === 'server'){
+      const neighborIds = S.links
+        .filter(l => l.a === node.id || l.b === node.id)
+        .map(l => l.a === node.id ? l.b : l.a);
+      let assigned = false;
+      for (const id of neighborIds){
+        const nb = nodeById(id);
+        if (nb && nb.type === 'router'){
+          const itf = nb.config.interfaces.find(i => isValidIp(i.ip));
+          if (itf){
+            const base = itf.ip.split('.').slice(0,3).join('.');
+            node.config.ip = base + '.' + (50 + (node.num % 40));
+            node.config.prefix = itf.prefix;
+            node.config.gateway = itf.ip;
+            assigned = true;
+            break;
+          }
+        }
+      }
+      if (!assigned){
+        node.config.ip = '192.168.1.' + (50 + (node.num % 40));
+        node.config.prefix = 24;
+        node.config.gateway = '192.168.1.1';
+      }
+      if (node.type === 'server' && !Object.values(node.config.services).some(Boolean)){
+        node.config.services.http = true;
+      }
+    } else if (node.type === 'router'){
+      if (node.config.interfaces.length < 2){
+        node.config.interfaces = [
+          { name:'ether1', ip:'192.168.1.1', prefix:24 },
+          { name:'ether2', ip:'10.0.0.1', prefix:30 },
+        ];
+      }
+      if (!isValidIp(node.config.gateway)) node.config.gateway = '10.0.0.2';
+    } else if (node.type === 'switch'){
+      node.config.bridge = node.config.bridge || 'bridge1';
+      node.config.bridgeEnabled = true;
+    }
+    log(`${node.name}: quick configuration applied`, 'ok');
+  }
+
+  /* ============================================================
+     CONFIG PANEL EVENTS
+  ============================================================ */
+  const configPanel = $('configPanel');
+
+  configPanel.addEventListener('input', e => {
+    const node = S.configNode;
+    if (!node) return;
+    const t = e.target;
+
+    if (t.dataset.cfg === 'service'){
+      node.config.services[t.dataset.service] = t.checked;
+      return;
+    }
+    if (t.dataset.cfg){
+      const key = t.dataset.cfg;
+      if (t.type === 'checkbox') node.config[key] = t.checked;
+      else if (key === 'prefix'){
+        const v = parseInt(t.value, 10);
+        node.config.prefix = isNaN(v) ? 24 : Math.max(1, Math.min(30, v));
+      } else node.config[key] = t.value;
+      updatePreview(node);
+      return;
+    }
+    if (t.dataset.iface){
+      const i = +t.dataset.i, f = t.dataset.iface;
+      const itf = node.config.interfaces[i];
+      if (!itf) return;
+      if (f === 'prefix'){
+        const v = parseInt(t.value, 10);
+        itf.prefix = isNaN(v) ? 24 : Math.max(1, Math.min(30, v));
+      } else itf[f] = t.value;
+      updatePreview(node);
+    }
+  });
+
+  configPanel.addEventListener('change', e => {
+    const node = S.configNode;
+    if (!node) return;
+    const t = e.target;
+    if (t.dataset.cfg === 'service'){
+      node.config.services[t.dataset.service] = t.checked;
+    }
+  });
+
+  configPanel.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.id === 'termInput'){
+      e.preventDefault();
+      runTerminalCommand();
+    }
+  });
+
+  configPanel.addEventListener('click', e => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const node = S.configNode;
+    if (!node) return;
+
+    if (action === 'close') closeConfig();
+    else if (action === 'os'){
+      node.config.os = btn.dataset.os;
+      renderConfigPanel();
+    }
+    else if (action === 'add-iface'){
+      const n = node.config.interfaces.length + 1;
+      node.config.interfaces.push({ name: 'ether' + n, ip: '', prefix: 24 });
+      renderConfigPanel();
+    }
+    else if (action === 'del-iface'){
+      node.config.interfaces.splice(+btn.dataset.i, 1);
+      renderConfigPanel();
+    }
+    else if (action === 'term-send') runTerminalCommand();
+    else if (action === 'quick-config'){ applyQuickConfig(node); renderConfigPanel(); }
+    else if (action === 'reset-config'){ node.config = defaultConfig(node.type); renderConfigPanel(); log(`${node.name}: config reset`, 'info'); }
+  });
+
+  $('configBackdrop').addEventListener('click', closeConfig);
+
+  /* ============================================================
+     POINTER
+  ============================================================ */
+  function getPos(e){
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
+    const p = getPos(e);
+    S.mouse = p;
+    const n = nodeAt(p.x, p.y);
+    const tool = S.tool;
+
+    if (tool === 'select'){
+      if (n){
+        S.selected = n;
+        S.drag = { node: n, dx: p.x - n.x, dy: p.y - n.y };
+      } else {
+        S.selected = null;
+      }
+      updateFab();
+    }
+    else if (tool === 'config'){
+      if (n) openConfig(n);
+    }
+    else if (tool === 'link'){
+      if (n){
+        if (!S.linkFrom) S.linkFrom = n;
+        else if (S.linkFrom !== n){ addLink(S.linkFrom.id, n.id); S.linkFrom = null; }
+        else S.linkFrom = null;
+      } else S.linkFrom = null;
+    }
+    else if (tool === 'send'){
+      if (n){
+        if (!S.sendFrom){
+          S.sendFrom = n;
+          log(`Source set: ${n.name} (packet type ${S.packetType.toUpperCase()})`, 'info');
+        } else if (S.sendFrom !== n){
+          sendPacket(S.sendFrom, n, S.packetType);
+          S.sendFrom = null;
+        }
+      } else S.sendFrom = null;
+    }
+    else if (tool === 'delete'){
+      if (n) removeNode(n.id);
+      else {
+        const l = linkAt(p.x, p.y);
+        if (l){
+          S.links = S.links.filter(x => x !== l);
+          log('Link removed', 'bad');
+          refreshStats();
+        }
+      }
+    }
+    else { // placement tools
+      if (!n){
+        const node = addNode(tool, p.x, p.y);
+        S.selected = node;
+        log(`${TYPES[tool].label} ${node.name} placed — open Config to set it up`, 'info');
+        updateFab();
+        refreshStats();
+      }
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    const p = getPos(e);
+    S.mouse = p;
+    if (S.drag){
+      const n = S.drag.node;
+      n.x = p.x - S.drag.dx;
+      n.y = p.y - S.drag.dy;
+    }
+    S.hover = nodeAt(p.x, p.y);
+    S.hoverLink = S.hover ? null : linkAt(p.x, p.y);
+  });
+
+  canvas.addEventListener('pointerup', e => {
+    S.drag = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch(_) {}
+  });
+
+  canvas.addEventListener('pointercancel', () => { S.drag = null; });
+
+  canvas.addEventListener('pointerleave', () => {
+    S.hover = null;
+    S.hoverLink = null;
+    S.drag = null;
+    S.mouse = { x: -999, y: -999 };
+  });
+
+  canvas.addEventListener('dblclick', e => {
+    const p = getPos(e);
+    const n = nodeAt(p.x, p.y);
+    if (n) openConfig(n);
+  });
+
+  /* ============================================================
+     KEYBOARD
+  ============================================================ */
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+    if (e.key === 'Delete' || e.key === 'Backspace'){
+      if (S.selected){ removeNode(S.selected.id); e.preventDefault(); }
+    }
+    else if (e.key === 'Escape'){
+      if (S.configNode) closeConfig();
+      else { S.linkFrom = null; S.sendFrom = null; S.selected = null; updateFab(); }
+    }
+    else if (e.key === ' '){
+      e.preventDefault();
+      togglePlay();
+    }
+    else if (e.key.toLowerCase() === 'v') setTool('select');
+    else if (e.key.toLowerCase() === 'c') setTool('config');
+    else if (e.key.toLowerCase() === 'r') setTool('router');
+    else if (e.key.toLowerCase() === 's') setTool('switch');
+    else if (e.key.toLowerCase() === 'h') setTool('host');
+    else if (e.key.toLowerCase() === 'e') setTool('server');
+    else if (e.key.toLowerCase() === 'l') setTool('link');
+    else if (e.key.toLowerCase() === 'p') setTool('send');
+    else if (e.key.toLowerCase() === 'x') setTool('delete');
+  });
+
+  /* ============================================================
+     CONTROLS
+  ============================================================ */
+  $('toolbar').addEventListener('click', e => {
+    const btn = e.target.closest('.tool');
+    if (!btn) return;
+    setTool(btn.dataset.tool);
+  });
+
+  function togglePlay(){
+    S.running = !S.running;
+    $('playBtn').textContent = S.running ? '⏸ Pause' : '▶ Resume';
+  }
+
+  $('playBtn').addEventListener('click', togglePlay);
+
+  $('speed').addEventListener('input', e => {
+    S.speed = parseFloat(e.target.value);
+    $('speedVal').textContent = S.speed.toFixed(1) + '×';
+  });
+
+  $('pktType').addEventListener('change', e => {
+    S.packetType = e.target.value;
+  });
+
+  $('trafficBtn').addEventListener('click', e => {
+    S.autoTraffic = !S.autoTraffic;
+    e.currentTarget.classList.toggle('on', S.autoTraffic);
+    log(`Auto traffic ${S.autoTraffic ? 'enabled' : 'disabled'}`, 'info');
+  });
+
+  $('clearBtn').addEventListener('click', () => {
+    resetAll();
+    log('Network cleared', 'info');
+  });
+
+  $('randomBtn').addEventListener('click', () => {
+    buildRandomTopology();
+  });
+
+  $('cfgFab').addEventListener('click', () => {
+    if (S.selected) openConfig(S.selected);
+  });
+
+  function resetAll(){
+    closeConfig();
+    S.nodes = []; S.links = []; S.packets = []; S.effects = [];
+    S.selected = null; S.linkFrom = null; S.sendFrom = null;
+    S.counters = { router:0, switch:0, host:0, server:0 };
+    S.stats = { sent:0, delivered:0, dropped:0, latency:0 };
+    logEl.innerHTML = '';
+    refreshStats();
+    updateFab();
+  }
+
+  /* ============================================================
+     RANDOM TOPOLOGY (pre-configured so it works out of the box)
+  ============================================================ */
+  function buildRandomTopology(){
+    resetAll();
+
+    const fx = f => Math.round(W * f);
+    const fy = f => Math.round(H * f);
+
+    const r1 = addNode('router', fx(0.40), fy(0.34));
+    const r2 = addNode('router', fx(0.62), fy(0.58));
+    const s1 = addNode('switch', fx(0.24), fy(0.52));
+    const s2 = addNode('switch', fx(0.78), fy(0.46));
+    const h1 = addNode('host', fx(0.13), fy(0.30));
+    const h2 = addNode('host', fx(0.15), fy(0.74));
+    const h3 = addNode('host', fx(0.88), fy(0.70));
+    const h4 = addNode('host', fx(0.86), fy(0.24));
+    const sv = addNode('server', fx(0.30), fy(0.82));
+
+    addLink(r1.id, r2.id);
+    addLink(r1.id, s1.id);
+    addLink(r2.id, s2.id);
+    addLink(s1.id, h1.id);
+    addLink(s1.id, h2.id);
+    addLink(s1.id, sv.id);
+    addLink(s2.id, h3.id);
+    addLink(s2.id, h4.id);
+
+    // --- preconfigure (so the demo works immediately) ---
+    r1.config.interfaces = [
+      { name:'ether1', ip:'192.168.1.1', prefix:24 },
+      { name:'ether2', ip:'10.0.0.1', prefix:30 },
+    ];
+    r1.config.gateway = '10.0.0.2';
+
+    r2.config.interfaces = [
+      { name:'ether1', ip:'10.0.0.2', prefix:30 },
+      { name:'ether2', ip:'192.168.2.1', prefix:24 },
+    ];
+    r2.config.gateway = '10.0.0.1';
+
+    s1.config.bridge = 'bridge1'; s1.config.bridgeEnabled = true;
+    s2.config.bridge = 'bridge1'; s2.config.bridgeEnabled = true;
+
+    h1.config.ip = '192.168.1.10'; h1.config.prefix = 24; h1.config.gateway = '192.168.1.1';
+    h2.config.ip = '192.168.1.11'; h2.config.prefix = 24; h2.config.gateway = '192.168.1.1';
+    h3.config.ip = '192.168.2.10'; h3.config.prefix = 24; h3.config.gateway = '192.168.2.1';
+    h4.config.ip = '192.168.2.11'; h4.config.prefix = 24; h4.config.gateway = '192.168.2.1';
+
+    sv.config.ip = '192.168.1.20'; sv.config.prefix = 24; sv.config.gateway = '192.168.1.1';
+    sv.config.services = { http:true, dns:true, ssh:true, ftp:false };
+
+    log('Random topology generated and pre-configured', 'ok');
+    refreshStats();
+  }
+
+  /* ============================================================
+     RESIZE / BOOT
+  ============================================================ */
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    W = rect.width;
+    H = rect.height;
+    canvas.width = Math.max(1, Math.round(W * DPR));
+    canvas.height = Math.max(1, Math.round(H * DPR));
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildGrid();
+  }
+
+  window.addEventListener('resize', resize);
+
+  resize();
+  updateHint();
+  refreshStats();
+  buildRandomTopology();
+  log('NetSim ready — configure devices to enable traffic', 'ok');
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
